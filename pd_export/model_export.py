@@ -1,3 +1,5 @@
+import os
+
 import bmesh
 from mathutils import Vector
 
@@ -8,6 +10,7 @@ from utils import (
 from pd_data.pd_model import PD_ModelFile
 from ui import mtxpalette as mtxp
 from pd_data import romdata as rom
+from pd_blendtools import pd_addonprefs as pdp
 from materials import pd_materials as pdm
 from materials import mat_tex as mtex
 
@@ -428,6 +431,24 @@ def loadmodel(romdata, modelname=None, filename=None):
     modeldata = romdata.filedata(modelname) if modelname else pdu.read_file(filename)
     return PD_ModelFile(modeldata)
 
+def load_donor(model_obj):
+    # A model imported from a file is rebuilt on top of that same file, so the
+    # ROM is only needed for a model that was imported from the ROM itself.
+    md_filename = model_obj.pd_model.filename
+    if md_filename:
+        if not os.path.isfile(md_filename):
+            raise RuntimeError(f'The model was imported from {md_filename}, which is '
+                               'no longer there. Export rebuilds on top of that file, '
+                               'so put it back or import the model again.')
+        return loadmodel(None, filename=md_filename)
+
+    rompath = pdp.rompath()
+    if not rompath or not os.path.isfile(rompath):
+        raise RuntimeError(f'{model_obj.pd_model.name} was imported from the ROM, so '
+                           'exporting it needs the ROM. Set it in Preferences > '
+                           'Add-ons > pd_blendtools, or import the model from a file.')
+    return loadmodel(rom.load(rompath), modelname=model_obj.pd_model.name)
+
 def export_model(model_obj, filename):
     update_log()
     logu.log_clear(logu.LOG_FILE_EXPORT)
@@ -436,12 +457,7 @@ def export_model(model_obj, filename):
     modelname = model_obj.pd_model.name
     logger.debug(f'export model: {modelname}')
 
-    romdata = rom.load()
-    md_filename = model_obj.pd_model.filename
-    if md_filename:
-        model = loadmodel(romdata, filename=md_filename)
-    else:
-        model = loadmodel(romdata, modelname=modelname)
+    model = load_donor(model_obj)
     apply_mtx = model_obj.pd_model.name[0] != 'P'
 
     # objmap: idx -> list of meshes
