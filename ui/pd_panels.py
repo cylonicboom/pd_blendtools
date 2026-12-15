@@ -23,24 +23,20 @@ class PDTOOLS_PT_ImportExport(Panel):
     def draw(self, context: Context) -> None:
         self.layout.operator_context = "INVOKE_DEFAULT"
 
-        rompath = pdp.rompath()
-
-        rom_exists = bool(rompath)
-
         row = self.layout.row()
         row.operator("pdtools.import_level")
 
+        # a model can come from a file without a ROM; the dialog says when
+        # the ROM list needs one
         row = self.layout.row()
-        row.enabled = rom_exists
-        icon = 'NONE' if rompath else 'ERROR'
-        row.operator("pdtools.import_model_rom", icon=icon)
+        row.operator("pdtools.import_model_rom")
 
         pdu.ui_separator(self.layout, type='LINE')
 
         obj = context.object
         row = self.layout.row()
         ismodel = get_model_obj(obj) is not None
-        row.enabled = rom_exists and ismodel
+        row.enabled = ismodel
         row.operator("pdtools.export_model", text = "Export Model")
 
         row = self.layout.row()

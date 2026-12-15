@@ -25,8 +25,13 @@ from pd_blendtools import pd_blendprops as pdprops
 from fast64.f3d import f3d_material as f3dm
 
 def load_model(_context, modelname=None, filename=None):
+    # a model from a file needs no ROM; its ROM textures become placeholders
     rompath = pda.rompath()
-    romdata = rom.Romdata(rompath)
+    has_rom = bool(rompath) and os.path.isfile(rompath)
+    if modelname and not has_rom:
+        raise RuntimeError('Importing a model from the ROM needs the ROM. Set it in '
+                           'Preferences > Add-ons > pd_blendtools')
+    romdata = rom.Romdata(rompath) if has_rom else None
 
     matlib = bpy.data.materials
     matcache = { mat.hashed:mat.name for mat in matlib }
@@ -83,9 +88,9 @@ class PDTOOLS_OT_ImportModelFromROM(Operator):
     def description(cls, context, properties):
         scn = context.scene
         if scn.rompath:
-            return 'Import a model from the ROM'
+            return 'Import a model from the ROM or from a file'
         else:
-            return 'ROM not loaded. Go to Preferences > Add-ons > pd_blendtools'
+            return 'Import a model from a file. To import from the ROM, set it in Preferences > Add-ons > pd_blendtools'
 
     def execute(self, context):
         scn = context.scene
@@ -96,16 +101,17 @@ class PDTOOLS_OT_ImportModelFromROM(Operator):
             gen_icons(context)
 
         if scn.import_src_model == 'ROM':
+            if not pda.rompath() or len(scn.pd_modelfiles) == 0:
+                self.report({'ERROR'}, 'No ROM is set, so there is nothing to import from it. '
+                            'Pick File, or set the ROM in Preferences > Add-ons > pd_blendtools')
+                return {'CANCELLED'}
             item = scn.pd_modelfiles[scn.pd_modelfiles_idx]
             load_model(context, modelname=item.name)
         else:
-            rompath = pda.rompath()
-            rom_exists = bool(rompath)
-            if not rom_exists:
-                print("Can't import model, no ROM loaded")
-                return {'FINISHED'}
-            else:
-                load_model(context, filename=scn.file_model)
+            if not scn.file_model or not os.path.isfile(bpy.path.abspath(scn.file_model)):
+                self.report({'ERROR'}, 'Pick a model file to import')
+                return {'CANCELLED'}
+            load_model(context, filename=bpy.path.abspath(scn.file_model))
 
         return {'FINISHED'}
 
@@ -121,14 +127,10 @@ class PDTOOLS_OT_ImportModelFromROM(Operator):
         if scn.import_src_model == 'ROM':
             layout.template_list('pdtools.list_models', '', scn, 'pd_modelfiles', scn, 'pd_modelfiles_idx', rows=20)
         else:
-            rompath = pda.rompath()
-            rom_exists = bool(rompath)
-
             row = layout.row().split(factor=0.9)
             row.prop(scn, 'file_model', text='')
             op = row.operator('pdtools.import_select_file', text='...')
             op.type = 'model'
-            row.enabled = rom_exists
 
 
 class PDTOOLS_OT_SelectModel(Operator):

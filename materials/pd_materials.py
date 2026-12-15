@@ -965,6 +965,9 @@ def export_textures(path, coll, flip=True):
 
     for name in texlist:
         img = imglib[name]
+        if img.get('pd_placeholder'):
+            print(f'WARNING: image {img.name} is a placeholder for a texture that was not found, skipping')
+            continue
         if not img.has_data:
             print(f'WARNING: image {img.name} has no data')
             continue

@@ -586,30 +586,90 @@ def loadimages_external(path, texlist):
         texdata = pdu.read_file(filename, autodecomp=False)
         loadimage(texdata, tex_path, texnum)
 
-def loadimages(romdata, texnums):
+def set_image_id(img, texnum):
+    pd_image = img.pd_image
+    pd_image.custom_id = True
+    pd_image.id = texnum
+    pd_image.id_ui = hex(texnum)
+
+def ext_tex_dir(filename):
+    # A mod keeps a model at <mod>/files/<Name> and that model's textures at
+    # <mod>/ext_tex/<Name>/<id>.png. A folder named ext_tex beside the file
+    # works too.
+    if not filename: return None
+
+    folder = os.path.dirname(os.path.abspath(filename))
+    name = os.path.basename(filename)
+    for base in (os.path.dirname(folder), folder):
+        path = os.path.join(base, 'ext_tex', name)
+        if os.path.isdir(path): return path
+
+    return None
+
+def placeholder_image(imgname, texnum, width, height):
+    # Stands in for a texture that couldn't be found, at the size the model
+    # asks for, so the UVs still export right. Marked so 'Export Textures'
+    # never writes it out over a real texture.
+    img = bpy.data.images.new(imgname, max(width, 1), max(height, 1))
+    img.generated_type = 'UV_GRID'
+    img['pd_placeholder'] = True
+    set_image_id(img, texnum)
+    return img
+
+def loadimages(romdata, texconfigs, filename=None):
+    # texconfigs: a model's texconfig table, or a plain list of texture
+    # numbers (the level importer's), which has no sizes to give a placeholder
     imglib = bpy.data.images
     tex_path = pdu.tex_path()
+    extdir = ext_tex_dir(filename)
+    missing = []
 
-    for texnum in texnums:
+    for tc in texconfigs:
+        if isinstance(tc, int):
+            texnum, width, height = tc, 32, 32
+        else:
+            texnum, width, height = tc['texturenum'], tc['width'], tc['height']
+
         # skip embedded
         if texnum & 0x05000000: continue
 
-        imgname = pdm.imgname(texnum & 0xffffff)
+        texnum &= 0xffffff
+        imgname = pdm.imgname(texnum)
+        if imgname in imglib: continue
 
-        if imgname not in imglib:
-            if texnum <= 3503: #TODO temp hack
-                texdata = romdata.texturedata(texnum)
-                loadimage(texdata, tex_path, texnum)
-                # print(f'  tex {texnum:02x} loaded')
-            else:
-                img = imglib.load(f'{tex_path}/{imgname}')
-                # print(f'  tex {texnum:02x} loaded')
+        if texnum <= 3503 and romdata: #TODO temp hack
+            texdata = romdata.texturedata(texnum)
+            loadimage(texdata, tex_path, texnum)
+            continue
+
+        candidates = []
+        if extdir and texnum > 3503:
+            candidates.append(f'{extdir}/{texnum:04x}.png')
+        # the cache a ROM import leaves behind, or textures put there by hand
+        candidates.append(f'{tex_path}/{imgname}')
+
+        found = next((f for f in candidates if os.path.isfile(f)), None)
+        if found:
+            img = imglib.load(found)
+            img.name = imgname
+            set_image_id(img, texnum)
+        else:
+            placeholder_image(imgname, texnum, width, height)
+            missing.append(texnum)
+
+    if missing:
+        ids = ', '.join(f'{t:04x}' for t in missing)
+        where = 'no PNG was found' + ('' if romdata else ' and no ROM is set')
+        print(f'WARNING: textures {ids} are grid placeholders: {where}. '
+              'The model still exports; only the look in Blender is off.')
+
+    return missing
 
 def loadmodeldata(romdata, modelname=None, filename=None):
     modeldata = pdu.read_file(filename) if filename else romdata.filedata(modelname)
     model = PD_ModelFile(modeldata)
 
-    loadimages(romdata, [tc['texturenum'] for tc in model.texconfigs])
+    loadimages(romdata, model.texconfigs, filename)
     if model.has_embedded_tex():
         loadimages_embedded(model)
 
