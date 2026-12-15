@@ -481,7 +481,7 @@ def export_model(model_obj, filename):
                 texconfig = pdm.material_get_texconfig(mat)
                 texscale = texconfig.tex_scale
                 mtxs = model.matrices if apply_mtx else None
-                vtxdata += batch.vtx_bytes(texsize, texscale, mtxs, tex_extended)
+                vtxdata += batch.vtx_bytes(texsize, texscale, tex_extended, matrices=mtxs)
                 colordata += batch.color_bytes()
 
         model.replace_vtxdata(idx, vtxdata)
