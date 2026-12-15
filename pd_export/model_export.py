@@ -492,7 +492,7 @@ def export_model(model_obj, filename):
                     print(f'WARNING: material has no texture. Mesh{mesh.name} mat {mat.name}')
 
                 id = image.pd_image.id if image else 0
-                tex_extended = id > mtex.MAX_TEXTURES_PD
+                tex_extended = pdp.tex_extended(id, mtex.MAX_TEXTURES_PD)
 
                 texconfig = pdm.material_get_texconfig(mat)
                 texscale = texconfig.tex_scale

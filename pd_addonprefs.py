@@ -3,6 +3,13 @@ from pd_blendtools import addon_updater_ops
 
 from utils import pd_utils as pdu
 
+ENUM_UV_STYLE = [
+    ('fojo', 'Friends of Joanna',
+     'Every texture id gets UVs from its own texture size, as the Friends of Joanna modloader reads them'),
+    ('extended', 'Extended textures',
+     'Texture ids above 3503 get UVs at a fixed scale of 16, as the plugin did before'),
+]
+
 ENUM_LOG_LEVEL = [
     ('info', 'Info', 'Info'),
     ('debug', 'Debug', 'Debug'),
@@ -20,6 +27,13 @@ class PD_AddonPreferences(bpy.types.AddonPreferences):
     )
 
     log_level: bpy.props.EnumProperty(name='log_level', items=ENUM_LOG_LEVEL, default='error')
+
+    uv_style: bpy.props.EnumProperty(
+        name='UV Style',
+        description='How exported models and levels write UVs for texture ids above 3503',
+        items=ENUM_UV_STYLE,
+        default='fojo',
+    )
 
 
     # ######### ADDON UPDATER #########
@@ -69,6 +83,11 @@ class PD_AddonPreferences(bpy.types.AddonPreferences):
         row = row.row()
         row.prop(self, 'log_level', text='Log Level', expand=True)
 
+        row = self.layout.row().split(factor=0.4)
+        row.label(text='UVs for new texture ids:')
+        row = row.row()
+        row.prop(self, 'uv_style', text='UV Style', expand=True)
+
         addon_updater_ops.update_settings_ui(self, context)
         addon_updater_ops.update_notice_box_ui(self, context)
 
@@ -98,3 +117,12 @@ def log_level():
 
     return prefs.log_level
 
+def uv_style():
+    prefs = addon_prefs()
+    if not prefs: return 'fojo'
+
+    return prefs.uv_style
+
+def tex_extended(texid, max_pd):
+    # whether this texture id takes the fixed-scale UV path
+    return texid > max_pd and uv_style() == 'extended'

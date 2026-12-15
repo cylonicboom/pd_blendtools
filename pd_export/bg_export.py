@@ -9,6 +9,7 @@ from utils import (
     bg_utils as bgu
 )
 from . import model_export as mde
+from pd_blendtools import pd_addonprefs as pdp
 from pd_data.decl_bgfile import decl_portalvertices
 import data.typeinfo as tpi
 from data.datablock import DataBlock
@@ -200,7 +201,7 @@ def export_roomGDL(roomblocks):
                 print(f'WARNING: material has no texture. Mesh {mesh.name} mat {mat.name}')
 
             id = image.pd_image.id if image else 0
-            tex_extended = id > mtex.MAX_TEXTURES_PD
+            tex_extended = pdp.tex_extended(id, mtex.MAX_TEXTURES_PD)
 
             texconfig = pdm.material_get_texconfig(mat)
             texscale = texconfig.tex_scale
