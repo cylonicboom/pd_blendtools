@@ -200,7 +200,8 @@ class PDTOOLS_OT_ExportModel(Operator, ExportHelper):
             mde.export_model(model_obj, self.filepath)
         except RuntimeError as ex:
             traceback.print_exc()
-            pass
+            self.report({'ERROR'}, f'Model not exported: {ex}')
+            return {'CANCELLED'}
 
         self.report({'INFO'}, "Model Exported")
         return {'FINISHED'}
