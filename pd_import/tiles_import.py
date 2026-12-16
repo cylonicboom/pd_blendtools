@@ -1,5 +1,4 @@
 from functools import cache
-from numpy import int16
 
 import bpy
 
@@ -86,7 +85,10 @@ def tiles_import(romdata, tilenum, count):
             geoverts = geo['vertices']
             verts = []
             for v in range(0, numvtx * 3, 3):
-                x, y, z = [int16(geoverts[v+k]) for k in range(3)]
+                # the file stores signed 16-bit coords read as unsigned;
+                # numpy 2's int16() refuses values over 32767 instead of
+                # wrapping them, so convert with the plugin's own helper
+                x, y, z = [pdu.s16(geoverts[v+k]) for k in range(3)]
                 verts.append((x, -z, y))
 
             basename = f'Tile_{tilenum:02X}'
