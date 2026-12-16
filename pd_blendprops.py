@@ -415,6 +415,31 @@ OBJ_FLAGS3 = [
     (['80000000'],              0x80000000), # Not used in scripts
 ]
 
+# Several stages are built on another stage's map: the game's stage table
+# (src/game/stagetable.c) gives each stage its geometry and tiles file, its
+# pads file and its setup file, and those don't always share a name. The
+# entries named here after the stage's setup (bg_sev for Maian SOS) are
+# leftover bg files with a single stub room, so a level picked by that name
+# has to load its geometry, tiles and pads from the files below. Setup files
+# keep the stage's own name. Stages missing from this table use their own
+# name for all four.
+#            stage key: (geometry and tiles, pads)
+LEVEL_FILES = {
+    'bg_sev':  ('lue',  'sev'),   # Maian SOS on Area 51
+    'bg_stat': ('sho',  'stat'),  # WAR! on Skedar Ruins
+    'bg_tra':  ('lue',  'tra'),   # A51 Escape
+    'bg_sevb': ('dish', 'sevb'),  # Retaking the Institute on CI
+    'bg_ark':  ('ame',  'ark'),   # dataDyne Extraction on dataDyne
+    'bg_imp':  ('dish', 'imp'),   # dataDyne Defense, which is CI
+    'bg_lip':  ('lue',  'lip'),   # A51 Rescue
+    'bg_wax':  ('ame',  'ame'),   # Mr. Blonde's Revenge, Defection's pads
+    'bg_ate':  ('dish', 'ate'),   # Duel on CI
+}
+
+def level_files(bgname):
+    lvcode = bgname.replace('bg_', '')
+    return LEVEL_FILES.get(bgname, (lvcode, lvcode))
+
 LEVELNAMES = {
     'bg_sev':   ('Maian SOS',               0x09, 0),
     'bg_stat':  ('WAR!',                    0x16, 0),
@@ -1326,10 +1351,11 @@ def on_select_bg(self, context):
     scn = context.scene
     lvcode = pdu.get_lvcode(scn.rom_bgs)
     bgname = f'bg_{lvcode}'
-    scn.rom_pads = f'bg_{lvcode}_padsZ'
+    geo, pads = level_files(bgname)
+    scn.rom_pads = f'bg_{pads}_padsZ'
     usetup = 'Ump_setup' if bgname in LEVELNAMES and LEVELNAMES[bgname][2] else 'Usetup'
     scn.rom_setups = f'{usetup}{lvcode}Z'
-    scn.rom_tiles = f'bg_{lvcode}_tilesZ'
+    scn.rom_tiles = f'bg_{geo}_tilesZ'
 
 def on_update_exportname(self, context):
     scn = context.scene

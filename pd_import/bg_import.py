@@ -61,7 +61,8 @@ def bg_load(romdata):
         waypoints.clear()
 
     if scn.import_src_bg == 'ROM':
-        bgname = f'bgdata/{scn.rom_bgs}.seg'
+        geo, _ = pdprops.level_files(scn.rom_bgs)
+        bgname = f'bgdata/bg_{geo}.seg'
         bgdata = romdata.filedata(bgname)
     else:
         bgdata = pdu.read_file(scn.file_bg)

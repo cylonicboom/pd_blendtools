@@ -78,7 +78,9 @@ class PDTOOLS_OT_LoadRom(Operator, ImportHelper):
                     lvcode = pdu.get_lvcode(filename)
                     bgname = f'bg_{lvcode}'
                     lvname = pdu.get_lvname(lvcode, LEVELNAMES)
-                    fullname = f'{lvname} ({bgname})' if lvname else bgname
+                    geo, _ = pdprops.level_files(bgname)
+                    files = bgname if geo == lvcode else f'{bgname} on bg_{geo}'
+                    fullname = f'{lvname} ({files})' if lvname else bgname
                     idx = f'{bg_idx:02X}: '
                     pdprops.rom_bgs.append((bgname, idx+fullname, bgname))
                     bg_idx += 1
@@ -272,6 +274,13 @@ class PDTOOLS_OT_ImportLevel(Operator):
 
         self.current_item = 0
         scn.level_loading = True
+
+        # The loaders cache what they read so each timer tick of this import
+        # reuses it. Clear them, or the next import in the same session gets
+        # the previous level's data back.
+        bgi.bg_load.cache_clear()
+        tlimp.tiledata.cache_clear()
+        stpi.get_setupdata.cache_clear()
         if 'rooms' not in scn:
             scn['rooms'] = {}
         self.t_bgload = time.time()
