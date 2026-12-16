@@ -138,8 +138,12 @@ def loadroom(bgdata, roomnum, tex_configs):
     vec3 = lambda p: (pdu.f32(p['x']), -pdu.f32(p['z']), pdu.f32(p['y']))
     bl_room = bgu.new_room(roomnum, vec3(room['pos']))
 
-    idx = bg_create_roomblocks(room, gfxdata['opablocks'], bl_room, bl_room, tex_configs, 'opa', 0)
-    bg_create_roomblocks(room, gfxdata['xlublocks'], bl_room, bl_room, tex_configs, 'xlu', idx)
+    # material cache by hash, built once per room and shared by every block
+    # (it used to be rebuilt from all materials for each BSP node)
+    matcache = { mat.hashed:mat.name for mat in bpy.data.materials }
+
+    idx = bg_create_roomblocks(room, gfxdata['opablocks'], bl_room, bl_room, tex_configs, 'opa', 0, matcache)
+    bg_create_roomblocks(room, gfxdata['xlublocks'], bl_room, bl_room, tex_configs, 'xlu', idx, matcache)
 
 def bg_create_roomblockDL(room, block, bl_room, bl_rootobj, tex_configs, layer, idx, matcache):
     gfxdata = room['gfxdata']
@@ -185,7 +189,7 @@ def bg_create_roomblockDL(room, block, bl_room, bl_rootobj, tex_configs, layer, 
     #     if mat['has_envmap']:
     #         pdm.mat_show_vtxcolors(mat)
 
-def bg_create_roomblocks(room, rootaddr, bl_room, bl_rootobj, tex_configs, layer, idx):
+def bg_create_roomblocks(room, rootaddr, bl_room, bl_rootobj, tex_configs, layer, idx, matcache):
     if rootaddr == 0: return idx
 
     roomblocks = room['roomblocks']
@@ -193,9 +197,6 @@ def bg_create_roomblocks(room, rootaddr, bl_room, bl_rootobj, tex_configs, layer
     roomnum = room['roomnum']
 
     next_block = lambda addr: roomblocks[addr] if addr else None
-
-    matlib = bpy.data.materials
-    matcache = { mat.hashed:mat.name for mat in matlib }
 
     prev = None
     bl_newblock = None
@@ -214,7 +215,7 @@ def bg_create_roomblocks(room, rootaddr, bl_room, bl_rootobj, tex_configs, layer
             pdu.add_to_collection(bl_bspblock, 'Rooms')
             bgu.roomblock_set_props(bl_bspblock, bl_rootobj, roomnum, bl_room, idx, layer, BLOCK_BSP, bsp_pos, bsp_normal)
 
-            idx = bg_create_roomblocks(room, block['gdl|child'], bl_room, bl_bspblock, tex_configs, layer, idx + 1)
+            idx = bg_create_roomblocks(room, block['gdl|child'], bl_room, bl_bspblock, tex_configs, layer, idx + 1, matcache)
             block = next_block(block['next'])
             bl_newblock = bl_bspblock
 

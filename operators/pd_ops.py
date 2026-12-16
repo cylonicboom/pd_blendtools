@@ -158,6 +158,12 @@ class PDTOOLS_OT_ImportSelectFile(Operator, ImportHelper):
         return {'FINISHED'}
 
 
+# Seconds of import work per timer tick. Blender redraws between ticks, and
+# that redraw grows with every room already in the scene, so short slices
+# spent much of the import redrawing. Esc still stops it within a slice.
+IMPORT_SLICE = 0.5
+
+
 class PDTOOLS_OT_ImportLevel(Operator):
     bl_idname = "pdtools.import_level"
     bl_label = "Import Level"
@@ -203,7 +209,7 @@ class PDTOOLS_OT_ImportLevel(Operator):
 
             current_step = self.steps[0]
             if current_step == STEP_BG:
-                done, roomnum = bgi.bg_import(self.romdata, self.current_item, 0.1)
+                done, roomnum = bgi.bg_import(self.romdata, self.current_item, IMPORT_SLICE)
                 self.current_item = roomnum
                 if done:
                     # print(f'BGIMPORT done {time.time() - self.t_bgload:2.1f}')
@@ -216,7 +222,7 @@ class PDTOOLS_OT_ImportLevel(Operator):
                     self.loadrom()
 
                 romdata, all_props, cur_item = self.romdata, self.all_props, self.current_item
-                done, objnum = stpi.setup_import(romdata, all_props, cur_item, 0.2)
+                done, objnum = stpi.setup_import(romdata, all_props, cur_item, IMPORT_SLICE)
                 self.current_item = objnum
 
                 if done:

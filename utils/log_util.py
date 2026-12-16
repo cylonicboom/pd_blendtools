@@ -52,6 +52,8 @@ def log_get_level():
 
 def log_config(logger, filename):
     level = log_get_level()
+    for h in logger.handlers:
+        h.close()
     logger.handlers.clear()
     logger.setLevel(level)
 

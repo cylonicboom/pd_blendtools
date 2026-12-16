@@ -46,7 +46,6 @@ PDMeshData = namedtuple('PDMeshData',
                         'opagdl xlugdl ptr_vtx ptr_col vtxdata coldata matrices')
 
 def create_mesh(mesh, tex_configs, name, matcache, asset_type):
-    update_log()
     mesh_data = bpy.data.meshes.new('mesh_data')
 
     verts = mesh.verts
@@ -113,6 +112,10 @@ def create_mesh(mesh, tex_configs, name, matcache, asset_type):
     layeralpha = bm.loops.layers.color.new("Alpha")
     layer_mtx = bm.loops.layers.color.new("matrices") if mesh.has_mtx else None
 
+    # material index on this mesh by material hash, so each face needn't
+    # search the mesh's material list
+    mat_index = {}
+
     for idx, face in enumerate(bm.faces):
         matsetup = tri2tex[face.index]
 
@@ -133,32 +136,38 @@ def create_mesh(mesh, tex_configs, name, matcache, asset_type):
             fmt = tex.TexFormatGbiMapping[tc['format']]
             use_alpha = pdm.tex_has_alpha(fmt, tc['depth'])
 
-        if mathash not in matcache:
-            if should_use_f3d(matsetup, asset_type):
-                matname += ' (F3D)'
-                mat = pdm.material_create_f3d(bl_obj, matsetup, matname)
-            else:
-                mat = pdm.material_new(matsetup, use_alpha, matname)
-
-            mat.hashed = mathash
-            matcache[mathash] = mat.name
+        if mathash in mat_index:
+            face.material_index = mat_index[mathash]
         else:
-            matname = matcache[mathash]
-            mat = bpy.data.materials[matname]
+            if mathash not in matcache:
+                if should_use_f3d(matsetup, asset_type):
+                    matname += ' (F3D)'
+                    mat = pdm.material_create_f3d(bl_obj, matsetup, matname)
+                else:
+                    mat = pdm.material_new(matsetup, use_alpha, matname)
 
-        if not pdm.mat_find_by_hash(bl_obj, mathash):
-            bl_obj.data.materials.append(mat)
+                mat.hashed = mathash
+                matcache[mathash] = mat.name
 
-        if use_alpha and mat.is_f3d:
-            matf3d = mat.f3d_mat
-            matf3d.rdp_settings.rendermode_preset_cycle_1 = 'G_RM_ZB_XLU_SURF'
-            f3dm.update_blend_method(mat, bpy.context)
-            f3dm.set_output_node_groups(mat)
-            f3dm.update_node_values_of_material(mat, bpy.context)
+                # The translucent setup rebuilds the material's nodes, which is
+                # slow, so it runs once when the material is made rather than
+                # for every face that uses it. The hash covers the texture, so
+                # a cached material already had it.
+                if use_alpha and mat.is_f3d:
+                    matf3d = mat.f3d_mat
+                    matf3d.rdp_settings.rendermode_preset_cycle_1 = 'G_RM_ZB_XLU_SURF'
+                    f3dm.update_blend_method(mat, bpy.context)
+                    f3dm.set_output_node_groups(mat)
+                    f3dm.update_node_values_of_material(mat, bpy.context)
+            else:
+                matname = matcache[mathash]
+                mat = bpy.data.materials[matname]
 
+            if not pdm.mat_find_by_hash(bl_obj, mathash):
+                bl_obj.data.materials.append(mat)
 
-        mat_idx = bl_obj.data.materials.find(mat.name)
-        face.material_index = mat_idx
+            mat_index[mathash] = bl_obj.data.materials.find(mat.name)
+            face.material_index = mat_index[mathash]
 
         # sets up the verts uv data, colors and matrices
         for loop in face.loops:
@@ -621,6 +630,9 @@ def placeholder_image(imgname, texnum, width, height):
 def loadimages(romdata, texconfigs, filename=None):
     # texconfigs: a model's texconfig table, or a plain list of texture
     # numbers (the level importer's), which has no sizes to give a placeholder
+    # picks up the log level from the preferences, once per model or level
+    # (it used to run, and open the log file, once per mesh)
+    update_log()
     imglib = bpy.data.images
     tex_path = pdu.tex_path()
     extdir = ext_tex_dir(filename)
