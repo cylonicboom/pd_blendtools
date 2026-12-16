@@ -10,7 +10,7 @@ class Romdata:
         self.rom = fd.read()
         fd.close()
 
-        self.romid = 'ntsc-final'
+        self.romid = romid_of(self.rom, filename)
 
         dataofs = self.section_ofs('data')
         self.data = pdu.decompress(self.rom[dataofs:])
@@ -88,6 +88,25 @@ class Romdata:
         romid = self.romid
         index = ['ntsc-final','pal-final','jpn-final'].index(romid)
         return section_offsets[section][index]
+
+# The section offsets below differ by region, so the region has to come from
+# the ROM itself: a pal or jpn ROM read with ntsc offsets finds a shifted file
+# list and a texture table that ends early (a KeyError on the first texture
+# past where it stopped). The header's game code says the region and the byte
+# after it the revision; ntsc 1.0 is revision 0 and has other offsets again.
+def romid_of(rom, filename):
+    if rom[0:4] != b'\x80\x37\x12\x40':
+        raise RuntimeError(f'{filename} is not a big-endian (.z64) ROM. Convert it '
+                           'to .z64 byte order, or pick the ROM the game itself uses.')
+
+    code, rev = rom[0x3b:0x3f], rom[0x3f]
+    if code == b'NPDE' and rev == 1: return 'ntsc-final'
+    if code == b'NPDP': return 'pal-final'
+    if code == b'NPDJ': return 'jpn-final'
+
+    name = {b'NPDE': 'NTSC 1.0'}.get(code, f'game code {code!r}')
+    raise RuntimeError(f'{filename} is {name} (revision {rev}). pd_blendtools reads '
+                       'NTSC final, PAL final and JPN final ROMs only.')
 
 section_offsets = {
     #                 ntsc-final pal-final  jpn-final
