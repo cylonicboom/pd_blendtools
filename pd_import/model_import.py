@@ -376,7 +376,9 @@ def gdl_read_data(pdmeshdata, apply_mtx, layer=MeshLayer.OPA):
 
             segmented = (w1 & 0x05000000) == 0x05000000
             vstart = (vtx_ofs - ptr_vtx)//12 if segmented else vtx_ofs//12
-            pos = pdmeshdata.matrices[mtxindex] if mtxindex >= 0 and apply_mtx else (0,0,0)
+            # a head has no position node of its own: its matrix is the body's
+            # headspot, so the model's matrix table is empty and it sits at origin
+            pos = pdmeshdata.matrices.get(mtxindex, (0,0,0)) if mtxindex >= 0 and apply_mtx else (0,0,0)
 
             logger.debug(f'  vstart {vstart} n {nverts} vidx {vtx_idx:01X} seg {segmented:08X} mtx {mtxindex}')
 
