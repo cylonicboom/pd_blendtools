@@ -158,6 +158,26 @@ class PDTOOLS_OT_ImportSelectFile(Operator, ImportHelper):
         return {'FINISHED'}
 
 
+# A level is tens of thousands of units across, far past a 3D view's default
+# clip distance (1000), so most of it was cut off; a far clip that large with
+# the default near clip (0.01) also leaves too little depth precision, and
+# surfaces flicker through each other. Widen the far clip and raise the near
+# one in every 3D view, only ever making the far clip larger.
+VIEW_CLIP_START = 10.0
+VIEW_CLIP_END = 200000.0
+
+def fit_view_clip(context):
+    for window in context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type != 'VIEW_3D': continue
+            for space in area.spaces:
+                if space.type != 'VIEW_3D': continue
+                if space.clip_end < VIEW_CLIP_END:
+                    space.clip_end = VIEW_CLIP_END
+                    space.clip_start = max(space.clip_start, VIEW_CLIP_START)
+            area.tag_redraw()
+
+
 # Seconds of import work per timer tick. Blender redraws between ticks, and
 # that redraw grows with every room already in the scene, so short slices
 # spent much of the import redrawing. Esc still stops it within a slice.
@@ -195,6 +215,7 @@ class PDTOOLS_OT_ImportLevel(Operator):
 
         print(f'LV_IMPORT done {time.time() - self.t_bgload:2.1f}')
         pdprops.update_scene_vis(None, context)
+        fit_view_clip(context)
 
     def modal(self, context, event):
         scn = context.scene
