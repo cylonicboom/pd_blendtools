@@ -4,6 +4,7 @@ from bpy.props import IntProperty
 from bpy.types import Operator
 from mathutils import Vector
 import bmesh
+import functools
 import gpu
 import blf
 from gpu_extras.batch import batch_for_shader
@@ -102,7 +103,10 @@ class PDTOOLS_OT_TilesFromFaces(Operator):
         return {'FINISHED'}
 
 
-shader_tiles = gpu.shader.from_builtin('SMOOTH_COLOR')
+# built on first draw: gpu isn't up yet at import in background mode
+@functools.cache
+def shader_tiles():
+    return gpu.shader.from_builtin('SMOOTH_COLOR')
 
 
 def line(verts, colors, v0, v1, col):
@@ -295,10 +299,11 @@ class PDTOOLS_OT_TileCreateMode(Operator):
                         colors.append(c)
 
             gpu.state.line_width_set(1.5)
-            batch = batch_for_shader(shader_tiles, 'LINES', {"pos": line_verts, 'color': colors})
+            shader = shader_tiles()
+            batch = batch_for_shader(shader, 'LINES', {"pos": line_verts, 'color': colors})
 
-            shader_tiles.bind()
-            batch.draw(shader_tiles)
+            shader.bind()
+            batch.draw(shader)
 
             # get position of text in 3d space
             region, rv3d = pdu.get_region(context, 'VIEW_3D', 'WINDOW')

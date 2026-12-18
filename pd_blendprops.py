@@ -5,6 +5,7 @@ from bpy.types import PropertyGroup, Object, Scene, SpaceView3D
 from bpy.props import *
 from bpy.utils import register_class, unregister_class
 from mathutils import Vector, Matrix
+import functools
 import gpu
 from gpu_extras.batch import batch_for_shader
 
@@ -1291,18 +1292,22 @@ def draw_waypoints():
     if verts_sel:
         drawlines(verts_sel, colors_sel, 3)
 
-vp_shader = gpu.shader.from_builtin('SMOOTH_COLOR')
+# built on first draw: gpu isn't up yet at import in background mode
+@functools.cache
+def vp_shader():
+    return gpu.shader.from_builtin('SMOOTH_COLOR')
 def drawlines(verts, colors, w, ontop=False):
+    shader = vp_shader()
     batch = batch_for_shader(
-        vp_shader, 'LINES', {'pos': verts, 'color': colors}
+        shader, 'LINES', {'pos': verts, 'color': colors}
     )
 
     if not ontop:
         gpu.state.depth_test_set('LESS_EQUAL')
 
     gpu.state.line_width_set(w)
-    vp_shader.bind()
-    batch.draw(vp_shader)
+    shader.bind()
+    batch.draw(shader)
 
 def remove_drawhandler():
     try:

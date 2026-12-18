@@ -1,6 +1,7 @@
 import bpy
 from bpy.types import Operator, WorkSpaceTool
 import bmesh
+import functools
 import gpu
 from bl_ui import space_toolsystem_common
 from gpu_extras.batch import batch_for_shader
@@ -581,7 +582,10 @@ class PDTOOLS_OT_PortalFromFace(Operator):
         return {'FINISHED'}
 
 
-shader_portal = gpu.shader.from_builtin('UNIFORM_COLOR')
+# built on first draw: gpu isn't up yet at import in background mode
+@functools.cache
+def shader_portal():
+    return gpu.shader.from_builtin('UNIFORM_COLOR')
 
 class PDTOOLS_OT_PortalFromEdge(Operator):
     bl_idname = "pdtools.op_portal_from_edge"
@@ -820,9 +824,10 @@ class PDTOOLS_OT_PortalFromEdge(Operator):
         u1 = b0 + Vector((0, 0, h))
 
         coords = [b0, b1, b1, u0, u0, u1, b0, u1]
-        batch = batch_for_shader(shader_portal, 'LINES', {"pos": coords})
-        shader_portal.uniform_float("color", (0.0, 1.0, 1.0, 1.0))
-        batch.draw(shader_portal)
+        shader = shader_portal()
+        batch = batch_for_shader(shader, 'LINES', {"pos": coords})
+        shader.uniform_float("color", (0.0, 1.0, 1.0, 1.0))
+        batch.draw(shader)
 
 
 # this callback is to detect when the selected tool changed, and update the drawing
