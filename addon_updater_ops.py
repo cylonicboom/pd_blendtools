@@ -22,6 +22,7 @@ Implements draw calls, popups, and operators that use the addon_updater.
 """
 
 import os
+import tempfile
 import traceback
 
 import bpy
@@ -966,6 +967,13 @@ def update_settings_ui(self, context, element=None):
 
     # auto-update settings
     box.label(text="Updater Settings")
+    if GIT_CHECKOUT:
+        note = box.column(align=True)
+        note.label(text="Installing updates is off: this add-on runs from a "
+                        "git checkout.", icon='INFO')
+        note.label(text=GIT_CHECKOUT)
+        note.label(text="Update it with git. The check below only opens the "
+                        "Releases page.")
     row = box.row()
 
     # special case to tell user to restart blender, if set that way
@@ -1259,6 +1267,9 @@ def skip_tag_function(self, tag):
     # # Filter out e.g. if 'beta' is in name of release
     # if 'beta' in tag.lower():
     # 	return True
+    # Pre-releases are for testing; artists only get full releases.
+    if tag.get("prerelease"):
+        return True
     # ---- write any custom code above, return true to disallow version --- #
 
     if self.include_branches:
@@ -1295,6 +1306,14 @@ def select_link_function(self, tag):
     A way to select from one or multiple attached downloadable files from the
     server, instead of downloading the default release/tag source code.
     """
+
+    # The release's pd_blendtools_<tag>.zip (tools/build_zip.py) is the
+    # installable add-on. The source zipball is only a fallback for a
+    # release that has no such asset.
+    for asset in tag.get("assets") or []:
+        name = asset.get("name", "")
+        if name.startswith("pd_blendtools_") and name.endswith(".zip"):
+            return asset["browser_download_url"]
 
     # -- Default, universal case (and is the only option for GitLab/Bitbucket)
     link = tag["zipball_url"]
@@ -1334,6 +1353,54 @@ classes = (
 )
 
 
+# The folder this add-on runs from, when that folder is a git checkout
+# (a developer's clone, usually linked into Blender's add-ons folder).
+GIT_CHECKOUT = None
+
+
+def git_checkout_of(path):
+    """The git checkout holding the add-on folder at `path`, or None.
+
+    Looks at the folder as Blender sees it and at its resolved path, so a
+    symlink or junction into a clone counts. `.git` is a folder in a plain
+    clone and a file in a worktree; either counts.
+    """
+    for folder in (os.path.abspath(path), os.path.realpath(path)):
+        if os.path.exists(os.path.join(folder, ".git")):
+            return folder
+    return None
+
+
+def _refuse_in_checkout(*_args, **_kwargs):
+    updater._error = "Update refused"
+    updater._error_msg = "This add-on is a git checkout; update it with git"
+    print("pd_blendtools updater: refusing to write into git checkout",
+          GIT_CHECKOUT)
+    return -1
+
+
+def guard_git_checkout():
+    """Never let the updater write into a git checkout.
+
+    The updater deletes *.py from the add-on folder before installing
+    (remove_pre_update_patterns), keeps backups beside it and writes its
+    state file into it. In a checkout that would trash the work tree, so
+    there it stays manual-only (the panel links to Releases), its
+    install/backup/restore calls are refused, and its state goes to
+    Blender's temp folder instead.
+    """
+    global GIT_CHECKOUT
+    GIT_CHECKOUT = git_checkout_of(os.path.dirname(__file__))
+    if not GIT_CHECKOUT:
+        return
+    updater.manual_only = True
+    updater.stage_path = os.path.join(
+        bpy.app.tempdir or tempfile.gettempdir(), "pd_blendtools_updater")
+    updater.run_update = _refuse_in_checkout
+    updater.create_backup = _refuse_in_checkout
+    updater.restore_backup = _refuse_in_checkout
+
+
 def register(bl_info):
     """Registering the operators in this module"""
     # Safer failure in case of issue loading module.
@@ -1355,7 +1422,7 @@ def register(bl_info):
     updater.private_token = None
 
     # Choose your own username, must match website (not needed for GitLab).
-    updater.user = "rafccq"
+    updater.user = "cylonicboom"
 
     # Choose your own repository, must match git name for GitHUb and Bitbucket,
     # for GitLab use project ID (numbers only).
@@ -1364,7 +1431,7 @@ def register(bl_info):
     # updater.addon = # define at top of module, MUST be done first
 
     # Website for manual addon download, optional but recommended to set.
-    updater.website = "https://github.com/rafccq/pd_blendtools/"
+    updater.website = "https://github.com/cylonicboom/pd_blendtools/releases"
 
     # Addon subfolder path.
     # "sample/path/to/addon"
@@ -1380,7 +1447,7 @@ def register(bl_info):
 
     # Optional, consider turning off for production or allow as an option
     # This will print out additional debugging info to the console
-    updater.verbose = True  # make False for production default
+    updater.verbose = False
 
     # Optional, customize where the addon updater processing subfolder is,
     # essentially a staging folder used by the updater on its own
@@ -1445,13 +1512,13 @@ def register(bl_info):
     # but the user has the option from user preferences to directly
     # update to the master branch or any other branches specified using
     # the "install {branch}/older version" operator.
-    updater.include_branches = True
+    updater.include_branches = False
 
     # (GitHub only) This options allows using "releases" instead of "tags",
     # which enables pulling down release logs/notes, as well as installs update
     # from release-attached zips (instead of the auto-packaged code generated
     # with a release/tag). Setting has no impact on BitBucket or GitLab repos.
-    updater.use_releases = False
+    updater.use_releases = True
     # Note: Releases always have a tag, but a tag may not always be a release.
     # Therefore, setting True above will filter out any non-annotated tags.
     # Note 2: Using this option will also display (and filter by) the release
@@ -1469,6 +1536,7 @@ def register(bl_info):
     # Useful if only wanting to get notification of updates but not
     # directly install.
     updater.manual_only = False
+    guard_git_checkout()
 
     # Used for development only, "pretend" to install an update to test
     # reloading conditions.
@@ -1487,7 +1555,7 @@ def register(bl_info):
     # Set the min and max versions allowed to install.
     # Optional, default None
     # min install (>=) will install this and higher
-    updater.version_min_update = (0, 0, 0)
+    updater.version_min_update = (0, 1, 0)  # the first fork release
     # updater.version_min_update = None  # None or default for no minimum.
 
     # Max install (<) will install strictly anything lower than this version

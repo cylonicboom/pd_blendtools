@@ -1,12 +1,12 @@
 schema_version = "1.0.0"
 id = "pd_blendtools"
-version = "0.0.1"
+version = "0.1.0"
 name = "Perfect Dark Blender Editor"
 tagline = "Perfect Dark Blender Editor: Blender tools for editing Perfect Dark N64 levels and models"
-maintainer = "Raf Ccq"
+maintainer = "Raf Ccq, cylonicboom"
 type = "add-on"
 
-website = "https://github.com/rafccq/pd_blendtools"
+website = "https://github.com/cylonicboom/pd_blendtools"
 
 tags = [ "Game Engine", "Development", "Import-Export",  "Material" ]
 

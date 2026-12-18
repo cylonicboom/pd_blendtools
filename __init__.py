@@ -1,13 +1,13 @@
 bl_info = {
     "name": "Perfect Dark Blender Editor",
-    "author": "Raf Ccq",
-    "version": (0, 0, 2),
+    "author": "Raf Ccq, cylonicboom",
+    "version": (0, 1, 0),
     "blender": (3, 6, 0),
     "description": "Blender tools for editing Perfect Dark N64 levels and models",
     "location": "View3D > UI panel > PDTools",
-    "wiki_url": "https://github.com/rafccq/pd_blendtools",
-    "tracker_url": "https://github.com/rafccq/pd_blendtools/issues",
-    "updater_info": "https://github.com/rafccq/pd_blendtools",
+    "wiki_url": "https://github.com/cylonicboom/pd-friends-of-joanna/wiki/Setting-Up-Blender-And-The-Add-on",
+    "tracker_url": "https://github.com/cylonicboom/pd_blendtools/issues",
+    "updater_info": "https://github.com/cylonicboom/pd_blendtools/releases",
     "category": "Import-Export"
 }
 
