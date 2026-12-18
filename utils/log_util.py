@@ -1,5 +1,6 @@
 import os
 import logging
+import tempfile
 
 import bpy
 
@@ -14,8 +15,8 @@ LOG_DATEFMT = '%H:%M:%S'
 def log_get(name): return logging.getLogger(name.split('.')[0])
 
 def log_filename(filename):
-    env = os.environ
-    log_dir = env['TEMP'] if 'TEMP' in env else env['TMPDIR']
+    # TMPDIR, TEMP or TMP, else the OS default (/tmp): Linux often sets none
+    log_dir = tempfile.gettempdir()
 
     if not log_dir:
         print('Error: unable to find temp directory, log files will not be created.')
