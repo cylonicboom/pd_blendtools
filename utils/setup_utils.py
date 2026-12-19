@@ -238,8 +238,7 @@ def wp_addneighbour(bl_waypoint, bl_neighbour):
     neighbour_item.edgetype = edge
 
 def wp_nextid():
-    wp_coll = bpy.data.collections['Waypoints']
-    return 1 + max([wp.pd_waypoint.id for wp in wp_coll.objects], default=0)
+    return 1 + max([wp.pd_waypoint.id for wp in pdu.kind_objects('Waypoints')], default=0)
 
 def wp_remove_neighbour(pd_waypoint, id):
     neighbours_coll = pd_waypoint.neighbours_coll
@@ -265,8 +264,7 @@ def wp_newgroup():
 
 def wp_maxgroup():
     n = 0
-    wp_coll = bpy.data.collections['Waypoints']
-    for group in wp_coll.objects:
+    for group in pdu.kind_objects('Waypoints'):
         if group.parent is not None: continue
         n += 1
 

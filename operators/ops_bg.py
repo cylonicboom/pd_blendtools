@@ -562,8 +562,7 @@ class PDTOOLS_OT_PortalFromFace(Operator):
             bm.free()
             return {'FINISHED'}
 
-        lib = bpy.data.collections
-        num = len(lib['Portals'].objects) if 'Portals' in lib else 0
+        num = len(pdu.kind_objects('Portals'))
         portals = []
         for face in faces_sel:
             bl_portal = bgu.portal_from_face(f'portal_{num}', bl_obj, face)

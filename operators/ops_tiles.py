@@ -78,8 +78,7 @@ class PDTOOLS_OT_TilesFromFaces(Operator):
         layers = bm.loops.layers
         col_layer = layers.color['Col'] if 'Col' in layers.color else None
 
-        lib = bpy.data.collections
-        num = len(lib['Tiles'].objects) if 'Tiles' in lib else 0
+        num = len(pdu.kind_objects('Tiles'))
         tiles = []
         for face in faces_sel:
             bl_tile = bgu.tile_from_face(f'Tile_{num}', bl_obj, face)

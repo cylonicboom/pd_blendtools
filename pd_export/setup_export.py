@@ -9,7 +9,7 @@ from data.datablock import DataBlock
 from data.typeinfo import TypeInfo
 
 def export_intro(rd, dataout):
-    lib = bpy.data.collections['Intro'].objects
+    lib = pdu.kind_objects('Intro')
     objects = [obj for obj in lib if pdu.pdtype(obj) == pdprops.PD_OBJTYPE_INTRO and not obj.hide_render]
     for bl_intro in objects:
         cmd = bl_intro.pd_obj.type & 0xff
@@ -71,7 +71,7 @@ def export_paths(bs, dataout):
     paths = []
     pathpads = []
     id = 0
-    for bl_path in bpy.data.collections['Paths'].objects:
+    for bl_path in pdu.kind_objects('Paths'):
         if bl_path.pd_obj.type != pdprops.PD_OBJTYPE_PATH: continue
 
         block = DataBlock.New('path')
@@ -146,7 +146,7 @@ def export_ailists(bs, dataout):
 def export_objects(rd, dataout):
     ObjCount = {}
     blockmap = {}
-    lib = bpy.data.collections['Props'].objects
+    lib = pdu.kind_objects('Props')
     objects = [obj for obj in lib if pdu.pdtype(obj) == pdprops.PD_OBJTYPE_PROP and not obj.hide_render]
     # remove multi-ammo crates from the list
     objects = [obj for obj in objects if obj.pd_obj.type != pdprops.PD_PROP_MULTIAMMOCRATE]

@@ -85,8 +85,7 @@ class PDTOOLS_OT_SetupWaypointAddNeighbour(Operator):
         best_length_squared = -1.0
         picked_obj = None
 
-        coll = bpy.data.collections['Waypoints']
-        for obj in coll.objects:
+        for obj in pdu.kind_objects('Waypoints'):
             if obj.pd_obj.type != pdprops.PD_OBJTYPE_WAYPOINT: continue
 
             M = obj.matrix_world
@@ -614,9 +613,7 @@ class PDTOOLS_OT_SetupCreateMultiAmmoCrate(Operator):
 
 
 def objlist(coll):
-    lib = bpy.data.collections
-    if coll not in lib: return []
-    return [obj for obj in lib[coll].objects if obj.data and not obj.hide_render]
+    return [obj for obj in pdu.kind_objects(coll) if obj.data and not obj.hide_render]
 
 class PDTOOLS_OT_SetupObjectCreate(Operator):
     bl_idname = "pdtools.op_setup_object_create"
@@ -674,10 +671,8 @@ class PDTOOLS_OT_SetupObjectCreate(Operator):
                 self.created_objs.append(bl_obj)
 
     def next_pad(self, coll_name, type):
-        if coll_name not in bpy.data.collections: return 0
-
         pad = -1
-        coll = bpy.data.collections[coll_name].objects
+        coll = pdu.kind_objects(coll_name)
         for obj in coll:
             if obj.pd_obj.type == type:
                 pad = max(pad, obj.pd_prop.pad.padnum)

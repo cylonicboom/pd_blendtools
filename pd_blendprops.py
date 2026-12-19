@@ -984,7 +984,7 @@ NEWGROUP = '[New Set]'
 
 def get_groupitems(_scene, _context):
     group_items.clear()
-    for wp_set in bpy.data.collections['Waypoints'].objects:
+    for wp_set in pdu.kind_objects('Waypoints'):
         if wp_set.parent: continue
         e = wp_set.name
         group_items.append((e, e, e))
@@ -1071,17 +1071,13 @@ class PDModelListItem(PropertyGroup):
 
 def update_scene_vis(_self, context):
     for idx, name in enumerate(PD_COLLECTIONS):
-        if name not in bpy.data.collections: continue
-
-        coll = bpy.data.collections[name]
-        coll.hide_viewport = not context.scene.collections_vis[idx]
+        for coll in pdu.kind_collections(name):
+            coll.hide_viewport = not context.scene.collections_vis[idx]
 
 def update_scene_sel(self, context):
     for idx, name in enumerate(PD_COLLECTIONS):
-        if name not in bpy.data.collections: continue
-
-        coll = bpy.data.collections[name]
-        coll.hide_select = not context.scene.collections_sel[idx]
+        for coll in pdu.kind_collections(name):
+            coll.hide_select = not context.scene.collections_sel[idx]
 
 def update_scene_tilehighlight(_self, context):
     n = tlimp.bg_colortiles(context)

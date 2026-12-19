@@ -75,7 +75,7 @@ def portal_find_rooms(bl_portal):
     center and along its normal
     '''
     portal_pos = bl_portal.location
-    rooms = bpy.data.collections['Rooms'].objects
+    rooms = pdu.kind_objects('Rooms')
     rooms_dist = []
     for bl_room in rooms:
         if pdu.pdtype(bl_room) != pdprops.PD_OBJTYPE_ROOM: continue
@@ -180,11 +180,8 @@ def room_next_blocknum(bl_room):
     return 1 + max([block.pd_room.blocknum for block in blocks], default=0)
 
 def room_nextnum():
-    if 'Rooms' not in bpy.data.collections: return 1
-
     num = 0
-    coll = bpy.data.collections['Rooms']
-    for bl_obj in coll.objects:
+    for bl_obj in pdu.kind_objects('Rooms'):
         if bl_obj.pd_obj.type != pdprops.PD_OBJTYPE_ROOM: continue
         if bl_obj.pd_room.roomnum > num:
             num = bl_obj.pd_room.roomnum
@@ -277,10 +274,20 @@ def new_room(roomnum, pos=None):
 
     return bl_room
 
+def export_rooms_list():
+    '''The rooms an export writes, in the order it writes them.'''
+    return [r for r in pdu.kind_objects('Rooms')
+            if r.pd_obj.type == pdprops.PD_OBJTYPE_ROOM and not r.hide_render]
+
+def export_room_indices():
+    '''Room name -> its number in an exported file. The export numbers rooms
+    by their place among the exported ones, not by the number they carry in
+    the scene, so a scene that has lost a level still exports whole.'''
+    return {r.name: idx + 1 for idx, r in enumerate(export_rooms_list())}
+
 def get_numrooms():
-    coll = bpy.data.collections['Rooms']
     nrooms = 0
-    for bl_obj in coll.objects:
+    for bl_obj in pdu.kind_objects('Rooms'):
         if pdu.pdtype(bl_obj) != pdprops.PD_OBJTYPE_ROOM: continue
         nrooms += 1
     return nrooms
@@ -318,8 +325,7 @@ def new_portal_from_faces(context):
     bpy.ops.object.mode_set(mode='OBJECT')
 
     bl_portal = context.selected_objects[-1]
-    coll_portals = bpy.data.collections['Portals']
-    n = len(coll_portals.objects) + 1
+    n = len(pdu.kind_objects('Portals')) + 1
     name = f'portal_{n:02X}'
     bl_portal.name = name
 
@@ -382,8 +388,7 @@ def new_portal_from_verts(verts, bl_obj=None):
     for v in verts: v -= center
 
     portalmesh = pdu.mesh_from_verts(verts, triangulate=False)
-    lib = bpy.data.collections
-    num = len(lib['Portals'].objects) if 'Portals' in lib else 0
+    num = len(pdu.kind_objects('Portals'))
     name = f'Portal_{num:02X}'
     bl_portal = bpy.data.objects.new(name, portalmesh)
     init_portal(bl_portal, name)
