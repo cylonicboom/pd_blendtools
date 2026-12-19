@@ -205,16 +205,89 @@ def clear_collection(collname):
     for mesh in meshes:
         bpy.data.meshes.remove(mesh)
 
-def new_collection(name):
-    lib = bpy.data.collections
-    if name in lib:
-        coll = lib[name]
-        if not bpy.context.scene.user_of_id(coll):
-            bpy.context.scene.collection.children.link(coll)
-        return coll
+# ---- level collections
+# The add-on keeps each kind of object in a collection named for it: 'Rooms',
+# 'Portals', 'Tiles' and so on. A level imported into a collection of the
+# user's gets its own set under that collection, named '<collection> Rooms',
+# and tagged with the kind it holds. So one kind can live in several
+# collections, one per level, and a level can be hidden or deleted alone.
+# Everything that wants "the rooms" asks kind_objects('Rooms') and gets them
+# from every level, in the order the levels were imported.
+KIND_KEY = 'pd_kind'
+ORDER_KEY = 'pd_order'
 
-    coll = lib.new(name)
-    bpy.context.scene.collection.children.link(coll)
+# the collection a level import puts its objects under, while one runs
+import_parent = None
+# counts the level imports of this session's scene, to order their collections
+import_serial = 0
+
+def collection_kind(coll):
+    return coll.get(KIND_KEY, coll.name)
+
+def collection_parent(coll):
+    scn = bpy.context.scene
+    if coll.name in scn.collection.children: return scn.collection
+    for parent in bpy.data.collections:
+        if coll.name in parent.children: return parent
+    return None
+
+def kind_collections(kind):
+    # only what is in this scene, at any depth
+    colls = [c for c in bpy.context.scene.collection.children_recursive if collection_kind(c) == kind]
+    colls.sort(key=lambda c: c.get(ORDER_KEY, 0))
+    return colls
+
+def kind_objects(kind):
+    seen, objs = set(), []
+    for coll in kind_collections(kind):
+        for obj in coll.objects:
+            if obj.name in seen: continue
+            seen.add(obj.name)
+            objs.append(obj)
+    return objs
+
+def import_target(context):
+    '''The collection a level import should go under: the active one, or
+    the one holding it when the active collection is a kind collection.'''
+    from pd_blendprops import PD_COLLECTIONS
+    coll = context.view_layer.active_layer_collection.collection
+    if coll.get(KIND_KEY) or coll.name in PD_COLLECTIONS or coll.name == 'Paths':
+        coll = collection_parent(coll) or context.scene.collection
+    return coll
+
+def new_collection(name):
+    scn = bpy.context.scene
+    lib = bpy.data.collections
+    parent = import_parent
+
+    if parent is None:
+        # not importing: a new object joins the kind collection under the
+        # active collection if there is one, or else the first there is
+        colls = kind_collections(name)
+        active = bpy.context.view_layer.active_layer_collection.collection
+        for coll in colls:
+            if coll == active or coll.name in active.children: return coll
+        for coll in colls:
+            if collection_parent(coll) == collection_parent(active): return coll
+        if colls: return colls[0]
+        parent = scn.collection
+
+    if parent == scn.collection:
+        # the scene's own collection: the plain names, as it always was
+        if name in lib and KIND_KEY not in lib[name]:
+            coll = lib[name]
+            if coll not in scn.collection.children_recursive:
+                scn.collection.children.link(coll)
+            return coll
+        coll = lib.new(name)
+    else:
+        for coll in parent.children:
+            if collection_kind(coll) == name: return coll
+        coll = lib.new(f'{parent.name} {name}')
+        coll[KIND_KEY] = name
+
+    coll[ORDER_KEY] = import_serial
+    parent.children.link(coll)
     return coll
 
 def clear_scene(pd_collections):
@@ -484,7 +557,7 @@ def new_sphere(radius=1, collname=None, select=False):
     sphere = bpy.data.objects.new("Sphere", mesh)
 
     if collname:
-        coll = bpy.data.collections[collname]
+        coll = new_collection(collname)
         coll.objects.link(sphere)
 
     if select:
@@ -694,10 +767,7 @@ def filename(name):
     return ''.join(name.split('.')[:-1])
 
 def all_objects_in_collection(name):
-    if name not in bpy.data.collections:
-        return []
-
-    stack = [bpy.data.collections[name]]
+    stack = kind_collections(name)
     objs = []
     while len(stack):
         coll = stack.pop(0)
