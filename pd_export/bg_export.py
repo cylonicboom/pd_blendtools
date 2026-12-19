@@ -24,14 +24,12 @@ def export_rooms(rd, dataout):
     start = len(dataout)
 
     R_inv = mtx.rot_blender_inv()
-    coll = bpy.data.collections['Rooms']
 
     dummyroom = DataBlock.New('bgroom')
     rd.write_block(dataout, dummyroom)
 
     rooms = [dummyroom]
-    for bl_room in coll.objects:
-        if bl_room.pd_obj.type != pdprops.PD_OBJTYPE_ROOM or bl_room.hide_render: continue
+    for bl_room in bgu.export_rooms_list():
 
         data = DataBlock.New('bgroom')
         rooms.append(data)
@@ -76,8 +74,9 @@ def export_bgcmds(rd, dataout):
 def export_portals(rd, dataout):
     start = len(dataout)
 
-    lib = bpy.data.collections
-    portals = lib['Portals'].objects if 'Portals' in lib else []
+    portals = pdu.kind_objects('Portals')
+    # a room's number in the file is its place among the exported rooms
+    roomindex = bgu.export_room_indices()
 
     R_inv = mtx.rot_blender_inv()
 
@@ -96,10 +95,13 @@ def export_portals(rd, dataout):
             print(f'WARNING missing room in {bl_portal.name}')
             continue
 
-        pd_room1, pd_room2 = pd_portal.room1.pd_room, pd_portal.room2.pd_room
+        if pd_portal.room1.name not in roomindex or pd_portal.room2.name not in roomindex:
+            print(f'WARNING {bl_portal.name} joins a room that is not exported, skipped')
+            continue
+
         data['verticesoffset'] = idx + 1
-        data['roomnum1'] = pd_room1.roomnum
-        data['roomnum2'] = pd_room2.roomnum
+        data['roomnum1'] = roomindex[pd_portal.room1.name]
+        data['roomnum2'] = roomindex[pd_portal.room2.name]
 
         rd.write_block(dataout, data)
 
@@ -355,10 +357,8 @@ def export_section1(out_gfxdatalens, out_bboxes, out_textures):
     gfxdata = bytearray()
 
     ofs_room = primsize + 0x0f000000
-    coll = bpy.data.collections['Rooms']
     idx = 1
-    for bl_room in coll.objects:
-        if bl_room.pd_obj.type != pdprops.PD_OBJTYPE_ROOM or bl_room.hide_render: continue
+    for bl_room in bgu.export_rooms_list():
         roomgfxdata, textures, bbox = export_roomgfxdata(rd, bl_room, ofs_room)
         comp = pdu.compress(roomgfxdata)
         complen = pdu.align(len(comp), 4)

@@ -14,9 +14,7 @@ import pd_blendprops as pdprops
 
 
 def get_numrooms():
-    coll = bpy.data.collections['Rooms']
-    rooms = list(filter(lambda r: r.pd_obj.type == pdprops.PD_OBJTYPE_ROOM and not r.hide_render, coll.objects))
-    return len(rooms)
+    return len(bgu.export_rooms_list())
 
 def colRGBA_to_444(col):
     r = int(col[0]*15)
@@ -98,6 +96,8 @@ def export(filename, compress):
 
     # build the tile map (roomnum -> [tiles])
     tilemap = {}
+    # a room's number in the file is its place among the exported rooms
+    roomindex = bgu.export_room_indices()
     bl_tiles = pdu.all_objects_in_collection('Tiles')
     for tile in bl_tiles:
         if pdu.pdtype(tile) != pdprops.PD_OBJTYPE_TILE: continue
@@ -106,11 +106,15 @@ def export(filename, compress):
             print(f'WARNING: tile not assigned a room: {tile.name}')
             pdu.select_obj(tile)
 
-        pd_room = bl_room.pd_room
-        if pd_room.roomnum in tilemap:
-            tilemap[pd_room.roomnum].append(tile)
+        if bl_room.name not in roomindex:
+            print(f'WARNING: tile {tile.name} is in a room that is not exported, skipped')
+            continue
+
+        roomnum = roomindex[bl_room.name]
+        if roomnum in tilemap:
+            tilemap[roomnum].append(tile)
         else:
-            tilemap[pd_room.roomnum] = [tile]
+            tilemap[roomnum] = [tile]
 
     floortypes = {e[0].lower(): e[2] for e in pdprops.TILE_FLOORTYPES}
     R_inv = mtx.rot_blender_inv()

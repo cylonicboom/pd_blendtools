@@ -170,7 +170,7 @@ def export_pad(bl_obj, padnum, dataout):
     flags |= pdp.PADFLAG_INTPOS
 
     room = pd_pad.room
-    roomnum = room.pd_room.roomnum if room else pd_pad.roomnum
+    roomnum = bgu.export_room_indices().get(room.name, pd_pad.roomnum) if room else pd_pad.roomnum
     header = pdp.pad_makeheader(flags, roomnum, pd_pad.lift)
 
     # print('_pad_', hex(padnum), hex(header), bl_obj.name, hex(roomnum))
@@ -244,6 +244,8 @@ def export_pad(bl_obj, padnum, dataout):
 def export_waypoints(dataout, waypoints):
     rd = ByteStream(None)
 
+    groupindex = waygroup_indices()
+
     wp_blocks = []
     for idx, bl_waypoint in enumerate(waypoints):
         pd_waypoint = bl_waypoint.pd_waypoint
@@ -253,7 +255,7 @@ def export_waypoints(dataout, waypoints):
 
         block = DataBlock.New('waypoint')
         block['padnum'] = pd_prop.padnum
-        block['groupnum'] = pd_waypoint.groupnum
+        block['groupnum'] = waygroup_index(bl_waypoint, groupindex)
         wp_blocks.append(block)
         rd.write_block(dataout, block)
 
@@ -282,12 +284,25 @@ def export_waypoints(dataout, waypoints):
 
     add_padding(dataout, 4)
 
+def waygroups_list():
+    return [obj for obj in pdu.kind_objects('Waypoints') if obj.parent is None]
+
+def waygroup_indices():
+    '''Group name -> its number in an exported file: its place among the
+    groups, whatever number its waypoints carry in the scene.'''
+    return {g.name: idx for idx, g in enumerate(waygroups_list())}
+
+def waygroup_index(bl_waypoint, groupindex):
+    bl_group = bl_waypoint.parent
+    if bl_group and bl_group.name in groupindex: return groupindex[bl_group.name]
+    return bl_waypoint.pd_waypoint.groupnum
+
 def export_waygroups(dataout):
     EDGEVALUES = WAYPOINT_EDGEVALUES
 
     rd = ByteStream(None)
 
-    groups = [obj for obj in bpy.data.collections['Waypoints'].objects if obj.parent is None]
+    groups = waygroups_list()
 
     wg_blocks = []
     groups_waypoints = []
@@ -302,6 +317,11 @@ def export_waygroups(dataout):
     wg_end['neighbours'] = 0
     rd.write_block(dataout, wg_end)
 
+    # a neighbour's group is the group its waypoint sits in now
+    groupindex = waygroup_indices()
+    wp_by_id = {wp.pd_waypoint.id: wp for wp in pdu.kind_objects('Waypoints')
+                if pdu.pdtype(wp) == pdprops.PD_OBJTYPE_WAYPOINT}
+
     for groupnum, bl_group in enumerate(groups):
         neighbours = set()
         waypoints = []
@@ -311,13 +331,14 @@ def export_waygroups(dataout):
 
             for nb in pd_waypoint.neighbours_coll:
                 # standard (STD) edges have total priority over the other edge types
-                nb_group = nb.groupnum
+                nb_wp = wp_by_id.get(nb.id)
+                nb_group = waygroup_index(nb_wp, groupindex) if nb_wp else nb.groupnum
                 if nb_group != groupnum:
                     if nb.edgetype == 'STD':
                         # remove other edges from the set if existent
                         neighbours.discard(EDGEVALUES['OWF'] << 8 | nb_group)
                         neighbours.discard(EDGEVALUES['OWB'] << 8 | nb_group)
-                        neighbours.add(nb.groupnum)
+                        neighbours.add(nb_group)
                     elif nb_group not in neighbours:
                         neighbours.add(nb_group | EDGEVALUES[nb.edgetype] << 8)
 
@@ -390,10 +411,7 @@ def add_cctv_lookatpad(props):
         props.insert(idx + 1, prop.children[0])
 
 def get_objs(collname, objtype):
-    lib = bpy.data.collections
-    if collname not in lib: return []
-
-    objects = lib[collname].objects
+    objects = pdu.kind_objects(collname)
     return [prop for prop in objects if pdu.pdtype(prop) == objtype and not prop.hide_render]
 
 def export(filename, compress):
@@ -426,7 +444,7 @@ def export(filename, compress):
     # print('--------------')
 
     numpads = len(all_objs)
-    numcovers = len(bpy.data.collections['Cover Pads'].objects)
+    numcovers = len(pdu.kind_objects('Cover Pads'))
     TypeInfo.register('padsfileheader', decl_padsfileheader, varmap={'N': numpads})
 
     header = DataBlock.New('padsfileheader')
