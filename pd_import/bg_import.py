@@ -14,6 +14,7 @@ from utils import (
     bg_utils as bgu
 )
 from pd_import import model_import as mdi
+from pd_import import import_base as base
 from pd_data import romdata as rom
 import pd_blendprops as pdprops
 
@@ -84,6 +85,13 @@ def bg_load(romdata):
 def bg_loadcmds(bgdata):
     scn = bpy.context.scene
 
+    # bg commands name rooms and portals by their numbers in the file. Nothing
+    # here renumbers them, so say so when a second level brings real ones
+    ncmds = sum(1 for cmd in bgdata.bgcmds if cmd['type'] != 0)
+    if ncmds and (base.rooms or base.portals):
+        print(f'WARNING: this level has {ncmds} bg commands, imported with the room and '
+              'portal numbers of its own file. Check them before exporting.')
+
     for cmd in bgdata.bgcmds:
         item = scn.pd_bgcmds.add()
         item.type = cmd['type']
@@ -120,36 +128,42 @@ def bg_loadportals(bgdata, roomrange):
 
             verts_bl.append((round(x), round(-z), round(y)))
 
-        basename = f'portal_{portalnum:02X}'
+        # room1/room2 stay as the file has them for the check above; the
+        # scene's numbers are these
+        scnroom1, scnroom2 = base.room(room1), base.room(room2)
+
+        basename = f'portal_{portalnum + base.portals:02X}'
         portalmesh = pdu.mesh_from_verts(verts_bl, f'{basename}_mesh')
-        bl_portal = bpy.data.objects.new(f'{basename}({room1:02X}-{room2:02X})', portalmesh)
+        bl_portal = bpy.data.objects.new(f'{basename}({scnroom1:02X}-{scnroom2:02X})', portalmesh)
         # bl_portal.display_type = 'WIRE'
         bgu.init_portal(bl_portal, basename)
         bgu.center_mesh(bl_portal)
 
         scn = bpy.context.scene
         rooms = scn['rooms']
-        bl_portal.pd_portal.room1 = rooms[str(room1)]
-        bl_portal.pd_portal.room2 = rooms[str(room2)]
+        bl_portal.pd_portal.room1 = rooms[str(scnroom1)]
+        bl_portal.pd_portal.room2 = rooms[str(scnroom2)]
 
 def loadroom(bgdata, roomnum, tex_configs):
     room = bgdata.rooms[roomnum]
     gfxdata = room['gfxdata']
 
     vec3 = lambda p: (pdu.f32(p['x']), -pdu.f32(p['z']), pdu.f32(p['y']))
-    bl_room = bgu.new_room(roomnum, vec3(room['pos']))
+    # the number this room takes in the scene: the file's own, or past the
+    # rooms of a level that is already here
+    scnroomnum = base.room(roomnum)
+    bl_room = bgu.new_room(scnroomnum, vec3(room['pos']))
 
     # material cache by hash, built once per room and shared by every block
     # (it used to be rebuilt from all materials for each BSP node)
     matcache = { mat.hashed:mat.name for mat in bpy.data.materials }
 
-    idx = bg_create_roomblocks(room, gfxdata['opablocks'], bl_room, bl_room, tex_configs, 'opa', 0, matcache)
-    bg_create_roomblocks(room, gfxdata['xlublocks'], bl_room, bl_room, tex_configs, 'xlu', idx, matcache)
+    idx = bg_create_roomblocks(room, gfxdata['opablocks'], bl_room, bl_room, tex_configs, 'opa', 0, matcache, scnroomnum)
+    bg_create_roomblocks(room, gfxdata['xlublocks'], bl_room, bl_room, tex_configs, 'xlu', idx, matcache, scnroomnum)
 
-def bg_create_roomblockDL(room, block, bl_room, bl_rootobj, tex_configs, layer, idx, matcache):
+def bg_create_roomblockDL(room, block, bl_room, bl_rootobj, tex_configs, layer, idx, matcache, roomnum):
     gfxdata = room['gfxdata']
     roomid = room['id']
-    roomnum = room['roomnum']
 
     room_ptr_vtx = gfxdata['vertices']
     room_ptr_cols = gfxdata['colours']
@@ -190,12 +204,11 @@ def bg_create_roomblockDL(room, block, bl_room, bl_rootobj, tex_configs, layer, 
     #     if mat['has_envmap']:
     #         pdm.mat_show_vtxcolors(mat)
 
-def bg_create_roomblocks(room, rootaddr, bl_room, bl_rootobj, tex_configs, layer, idx, matcache):
+def bg_create_roomblocks(room, rootaddr, bl_room, bl_rootobj, tex_configs, layer, idx, matcache, roomnum):
     if rootaddr == 0: return idx
 
     roomblocks = room['roomblocks']
     rootblock = roomblocks[rootaddr]
-    roomnum = room['roomnum']
 
     next_block = lambda addr: roomblocks[addr] if addr else None
 
@@ -205,7 +218,7 @@ def bg_create_roomblocks(room, rootaddr, bl_room, bl_rootobj, tex_configs, layer
     while block:
         blocktype = block['type']
         if blocktype == ROOMBLOCKTYPE_LEAF:
-            bl_newblock = bg_create_roomblockDL(room, block, bl_room, bl_rootobj, tex_configs, layer, idx, matcache)
+            bl_newblock = bg_create_roomblockDL(room, block, bl_room, bl_rootobj, tex_configs, layer, idx, matcache, roomnum)
             block = next_block(block['next'])
         elif blocktype == ROOMBLOCKTYPE_PARENT:
             name = bgu.blockname(roomnum, idx, 'BSP', layer)
@@ -216,7 +229,7 @@ def bg_create_roomblocks(room, rootaddr, bl_room, bl_rootobj, tex_configs, layer
             pdu.add_to_collection(bl_bspblock, 'Rooms')
             bgu.roomblock_set_props(bl_bspblock, bl_rootobj, roomnum, bl_room, idx, layer, BLOCK_BSP, bsp_pos, bsp_normal)
 
-            idx = bg_create_roomblocks(room, block['gdl|child'], bl_room, bl_bspblock, tex_configs, layer, idx + 1, matcache)
+            idx = bg_create_roomblocks(room, block['gdl|child'], bl_room, bl_bspblock, tex_configs, layer, idx + 1, matcache, roomnum)
             block = next_block(block['next'])
             bl_newblock = bl_bspblock
 

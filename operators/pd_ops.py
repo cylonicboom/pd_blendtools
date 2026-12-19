@@ -16,6 +16,7 @@ from pd_import import (
     bg_import as bgi,
     tiles_import as tlimp,
     setup_import as stpi,
+    import_base as imb,
 )
 from pd_export import (
     pads_export as pde,
@@ -205,6 +206,7 @@ class PDTOOLS_OT_ImportLevel(Operator):
     def done(self, context):
         scn = context.scene
         scn.level_loading = False
+        pdu.import_parent = None
         [a.tag_redraw() for a in context.screen.areas]
 
         n = len(bpy.data.materials)
@@ -223,6 +225,7 @@ class PDTOOLS_OT_ImportLevel(Operator):
         scn = context.scene
         if event.type in {'RIGHTMOUSE', 'ESC'}:
             scn.level_loading = False
+            pdu.import_parent = None
             return {'CANCELLED'}
 
         if event.type == 'TIMER':
@@ -269,7 +272,11 @@ class PDTOOLS_OT_ImportLevel(Operator):
 
     def execute(self, context):
         scn = context.scene
-        
+
+        # the level goes under the collection that is active now. The scene's
+        # own collection gives the plain 'Rooms', 'Tiles'... as before
+        pdu.import_parent = pdu.import_target(context)
+
         bpy.context.view_layer.objects.active = None
 
         self.current_item = 0
@@ -299,6 +306,10 @@ class PDTOOLS_OT_ImportLevel(Operator):
         add_step_if(STEP_BG, scn.import_bg)
         add_step_if(STEP_SETUP, scn.import_pads and scn.import_setup)
         add_step_if(STEP_TILES, scn.import_tiles)
+
+        # a level already in the scene keeps its numbers; this import's rooms,
+        # tiles and waypoints are numbered after them
+        imb.begin(scn, STEP_BG in self.steps, STEP_SETUP in self.steps, STEP_TILES in self.steps)
 
         wm = context.window_manager
         self._timer = wm.event_timer_add(0.1, window=context.window)
@@ -430,6 +441,11 @@ class PDTOOLS_OT_ImportLevel(Operator):
 
         row.popover('pdtools.import_level_settings', text='', icon='SETTINGS')
         pdu.ui_separator(self.layout)
+
+        # where the level will land: under the active collection
+        target = pdu.import_target(context)
+        own = target == context.scene.collection
+        self.layout.label(text=f"Into: {'Scene Collection' if own else target.name}", icon='OUTLINER_COLLECTION')
 
         self.draw_bg(context)
 

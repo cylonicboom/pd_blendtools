@@ -23,6 +23,7 @@ from materials import pd_materials as pdm
 from pd_data import pd_padsfile as pdp
 import template_mesh as tmesh
 import pd_blendprops as pdprops
+from pd_import import import_base as base
 
 OBJ_NAMES = pdprops.OBJ_NAMES
 
@@ -95,7 +96,7 @@ def init_door(bl_door, prop, prop_base, pad, bbox):
 
     pd_pad.padnum = prop_base['pad']
     pd_pad.pos = pad.pos
-    pd_pad.roomnum = pdp.pad_room(pad)
+    pd_pad.roomnum = base.room(pdp.pad_room(pad))
     pd_pad.lift = pdp.pad_lift(pad)
     pd_pad.hasbbox = True # assuming doors always have a bbox (TODO verify)
     stu.set_bbox(pd_pad.model_bbox, bbox)
@@ -377,7 +378,7 @@ def obj_init_lift(bl_prop, prop, paddata, model):
         bbox = model.find_bbox()
         pd_pad = bl_stop.pd_prop.pad
         pd_pad.pos = pad.pos
-        pd_pad.roomnum = pdp.pad_room(pad)
+        pd_pad.roomnum = base.room(pdp.pad_room(pad))
         pd_pad.lift = pdp.pad_lift(pad)
         pd_pad.hasbbox = True
         stu.set_bbox(pd_pad.model_bbox, bbox)
@@ -508,7 +509,7 @@ def pad_setprops(bl_obj, pad, padnum):
     pd_pad = bl_obj.pd_prop.pad
     pd_pad.padnum = padnum
     pd_pad.hasbbox = pdp.pad_hasbbox(pad)
-    pd_pad.roomnum = pdp.pad_room(pad)
+    pd_pad.roomnum = base.room(pdp.pad_room(pad))
     pd_pad.lift = pdp.pad_lift(pad)
     padflags = pdp.pad_flags(pad)
 
@@ -528,23 +529,26 @@ def import_waypoints(paddata):
 
     waypoints = paddata.waypoints
 
-    scn['waypoints'] = {}
-    groups = []
+    # a level already in the scene keeps its waypoints, and this one's ids
+    # and groups are numbered after them
+    if not base.waypoints or 'waypoints' not in scn:
+        scn['waypoints'] = {}
+    groups = {}
     for idx, wp in enumerate(waypoints):
         padnum = wp['padnum']
         if padnum == 0xffffffff: break
 
-        groupnum = wp['groupnum']
+        groupnum = wp['groupnum'] + base.waygroups
 
         groupname = pdu.group_name(groupnum)
         if groupnum not in groups:
             bl_group = pdu.new_empty_obj(groupname, dsize=0, link=False)
             bl_group.pd_obj.type = pdprops.PD_OBJTYPE_WAYGROUP
             pdu.add_to_collection(bl_group, 'Waypoints')
-            groups.append(groupnum)
+            groups[groupnum] = bl_group
 
         pad = paddata.pad_unpack(padnum, PADFIELD_POS | PADFIELD_UP | PADFIELD_LOOK)
-        bl_waypoint = create_waypoint(idx, pad.pos, groupnum, pad)
+        bl_waypoint = create_waypoint(idx + base.waypoints, pad.pos, groupnum, pad, groups[groupnum])
 
         pd_waypoint = bl_waypoint.pd_waypoint
         bl_waypoint.pd_prop.pad.padnum = padnum  # TODO TMP
@@ -559,18 +563,21 @@ def import_waypoints(paddata):
             neighbour_wp = waypoints[neighbour & 0x3fff]
             neighbour_item = pd_neighbours.add()
             neighbour_item.name = stu.wp_name(neighbour_wp['padnum'])
-            neighbour_item.groupnum = neighbour_wp['groupnum']
-            neighbour_item.id = neighbour & 0x3fff
+            neighbour_item.groupnum = neighbour_wp['groupnum'] + base.waygroups
+            neighbour_item.id = (neighbour & 0x3fff) + base.waypoints
 
             idxs = { 0: 0, 0x4000: 1, 0x8000: 2, }
             edgeidx = idxs[neighbour & 0xc000]
             edge = pdprops.WAYPOINT_EDGETYPES[edgeidx][0]
             neighbour_item.edgetype = edge
 
-def create_waypoint(id, pos, groupnum, pad=None):
+def create_waypoint(id, pos, groupnum, pad=None, bl_group=None):
     objname = stu.wp_name(id)
     groupname = pdu.group_name(groupnum)
-    bl_group = bpy.data.objects[groupname]
+    # the importer hands over the group it made. Finding it by name would
+    # give the first level's group when a second level is imported
+    if bl_group is None:
+        bl_group = bpy.data.objects[groupname]
     bl_waypoint = tmesh.create_mesh(objname, 'cube')
     bl_waypoint.parent = bl_group
 
@@ -605,7 +612,7 @@ def import_coverpads(paddata):
         create_coverpad(cover, idx)
 
 def create_coverpad(cover, idx):
-    objname = f'cover_{idx:02X}'
+    objname = f'cover_{idx + base.covers:02X}'
     bl_cover = tmesh.create_mesh(objname, 'cube', copy=True)
 
     # pd_cover = bl_cover.cover

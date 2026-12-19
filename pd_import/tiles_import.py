@@ -11,6 +11,7 @@ from utils import (
 )
 from ui import mtxpalette as mtxp
 import pd_blendprops as pdprops
+from pd_import import import_base as base
 
 FLOORTYPE_COLORS = [
     0xBBBBBB, # DEFAULT
@@ -48,7 +49,7 @@ def tile_setprops(bl_tile, geo):
         bl_tile.pd_tile.flags[i] = bool(flags & (1 << i))
     bl_tile.pd_tile.floorcol = col444_to_RGBA(geo['floorcol'])
     bl_tile.pd_tile.floortype = floortype_names[geo['floortype']]
-    roomnum = geo['room']
+    roomnum = base.room(geo['room'])
     bl_tile.pd_tile.roomnum = roomnum
     scn = bpy.context.scene
     if 'rooms' in scn and roomnum != 0:
@@ -91,7 +92,7 @@ def tiles_import(romdata, tilenum, count):
                 x, y, z = [pdu.s16(geoverts[v+k]) for k in range(3)]
                 verts.append((x, -z, y))
 
-            basename = f'Tile_{tilenum:02X}'
+            basename = f'Tile_{tilenum + base.tiles:02X}'
             tilemesh = pdu.mesh_from_verts(verts, f'{basename}_mesh', triangulate=False)
             bl_tile = bpy.data.objects.new(f'{basename}', tilemesh)
             bl_tile['flags'] = geo['header']['flags']
